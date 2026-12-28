@@ -35,6 +35,7 @@ export const rustBackend = new RustBackend(
     maxConcurrent: runnerLimits.maxConcurrent,
     idleSeconds: config.runner.idleSeconds,
     terminalIdleSeconds: config.runner.terminalIdleSeconds,
+    targetSweepHours: runnerSettings.rust.targetSweepHours,
   },
   logger,
   runnerUsage,

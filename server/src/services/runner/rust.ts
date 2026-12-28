@@ -5,6 +5,9 @@
  *   idle reaping      RUNNER_IDLE_SECONDS     containers do not accumulate
  *   terminals         an attached PTY holds the container (RUNNER_TERMINAL_IDLE_SECONDS)
  *   cgroup limits     a runaway build dies inside its own container, not the VM
+ *   build caches      cargo target/ is deleted when an idle container is reaped,
+ *                     and a sweep clears it in every volume without a container
+ *                     (RUNNER_TARGET_SWEEP_HOURS) — student code is never touched
  *
  * Queueing, cooldown, timeout and the output cap moved to the dispatcher; this
  * class keeps the container lifecycle and the exec itself. Comments from the
@@ -27,7 +30,13 @@ export interface RustSettings {
   maxConcurrent: number;
   idleSeconds: number;
   terminalIdleSeconds: number;
+  /** Hours between target/ sweeps of idle volumes; 0 turns the sweep off. */
+  targetSweepHours?: number;
 }
+
+/** Deletes only cargo build output: /workspace/<crate>/target. Sources, Cargo files and the volume stay. */
+export const CLEAN_TARGETS = ['find', '/workspace', '-mindepth', '2', '-maxdepth', '2', '-type', 'd', '-name', 'target', '-prune', '-exec', 'rm', '-rf', '{}', '+'];
+export const VOLUME_PREFIX = 'rc-work-';
 
 /** Accounting hooks (runner_usage table). Optional so tests need no DB. */
 export interface UsageHooks {
@@ -52,6 +61,9 @@ export class RustBackend implements Backend {
   /** Users with an exec in flight: never reaped. */
   private readonly running = new Set<string>();
   private reaper: NodeJS.Timeout | null = null;
+  private sweeper: NodeJS.Timeout | null = null;
+  /** Users whose volume is being swept: their container waits for it. */
+  private readonly sweeping = new Map<string, Promise<void>>();
 
   constructor(
     private readonly settings: RustSettings,
@@ -82,18 +94,29 @@ export class RustBackend implements Backend {
     if (this.reaper) return;
     this.reaper = setInterval(() => void this.reapIdle(), 10_000);
     this.reaper.unref();
+    const hours = this.settings.targetSweepHours ?? 6;
+    if (hours > 0) {
+      // First sweep shortly after start (clears what a crash or an older version left), then every N hours.
+      const first = setTimeout(() => void this.sweepTargets(), 2 * 60_000);
+      first.unref();
+      this.sweeper = setInterval(() => void this.sweepTargets(), hours * 3_600_000);
+      this.sweeper.unref();
+    }
   }
 
   async stop(): Promise<void> {
     if (this.reaper) clearInterval(this.reaper);
+    if (this.sweeper) clearInterval(this.sweeper);
     this.reaper = null;
-    await Promise.all([...this.containers.keys()].map((u) => this.release(u)));
+    this.sweeper = null;
+    await Promise.all([...this.containers.keys()].map((u) => this.release(u, false)));
   }
 
   // ── containers ───────────────────────────────────────────────────────────
 
   /** One container per user, created lazily, re-created if it vanished behind our back. */
   async ensureContainer(userId: string): Promise<string> {
+    await this.sweeping.get(userId);
     const existing = this.containers.get(userId);
     if (existing) {
       try {
@@ -141,10 +164,12 @@ export class RustBackend implements Backend {
     return container.id;
   }
 
-  async release(userId: string): Promise<void> {
+  /** Remove the user's container; `clean` first deletes its build caches (idle reap). */
+  async release(userId: string, clean = true): Promise<void> {
     const entry = this.containers.get(userId);
     if (!entry) return;
     this.containers.delete(userId);
+    if (clean) await this.cleanTargets(entry.containerId, userId);
     try {
       this.usage?.close(entry.containerId);
     } catch (err) {
@@ -155,6 +180,84 @@ export class RustBackend implements Backend {
       this.log.info('runner.container.removed', { userId, containerId: entry.containerId.slice(0, 12) });
     } catch (err) {
       this.log.warn('runner.container.remove_failed', { userId, error: String(err) });
+    }
+  }
+
+  /** Delete target/ inside a running container. Best-effort, bounded to 60 s. */
+  private async cleanTargets(containerId: string, userId: string): Promise<void> {
+    try {
+      const exec = await this.docker.getContainer(containerId).exec({ Cmd: CLEAN_TARGETS, User: '10001', AttachStdout: true, AttachStderr: true });
+      const stream = await exec.start({});
+      await new Promise<void>((done) => {
+        const t = setTimeout(done, 60_000);
+        stream.on('end', () => (clearTimeout(t), done()));
+        stream.on('error', () => (clearTimeout(t), done()));
+        stream.resume();
+      });
+      this.log.info('runner.targets.cleaned', { userId });
+    } catch (err) {
+      this.log.warn('runner.targets.clean_failed', { userId, error: String(err) });
+    }
+  }
+
+  /**
+   * Clear target/ in every rc-work volume that has no container now: those
+   * students are idle, and their next run rebuilds. One short throwaway
+   * container at a time (no network, read-only root, the runner user).
+   */
+  async sweepTargets(): Promise<{ swept: number; failed: number }> {
+    let swept = 0;
+    let failed = 0;
+    let names: string[] = [];
+    try {
+      const { Volumes } = await this.docker.listVolumes({ filters: { name: [VOLUME_PREFIX] } });
+      names = (Volumes ?? []).map((v) => v.Name).filter((n) => n.startsWith(VOLUME_PREFIX));
+    } catch (err) {
+      this.log.warn('runner.targets.sweep_list_failed', { error: String(err) });
+      return { swept, failed };
+    }
+    const started = Date.now();
+    for (const name of names) {
+      const userId = name.slice(VOLUME_PREFIX.length);
+      if (this.containers.has(userId) || this.running.has(userId) || this.sweeping.has(userId)) continue;
+      const job = this.sweepVolume(name);
+      this.sweeping.set(userId, job.then(() => undefined, () => undefined));
+      try {
+        await job;
+        swept += 1;
+      } catch (err) {
+        failed += 1;
+        this.log.warn('runner.targets.sweep_failed', { volume: name, error: String(err) });
+      } finally {
+        this.sweeping.delete(userId);
+      }
+    }
+    this.log.info('runner.targets.swept', { volumes: names.length, swept, failed, ms: Date.now() - started });
+    return { swept, failed };
+  }
+
+  private async sweepVolume(volume: string): Promise<void> {
+    const c = await this.docker.createContainer({
+      Image: this.settings.image,
+      Cmd: CLEAN_TARGETS,
+      User: '10001',
+      Labels: { 'checkpoints.language': 'rust', 'checkpoints.role': 'target-sweep' },
+      HostConfig: {
+        AutoRemove: false,
+        NetworkMode: 'none',
+        CapDrop: ['ALL'],
+        ReadonlyRootfs: true,
+        Memory: 128 * 1024 * 1024,
+        NanoCpus: 500_000_000,
+        PidsLimit: 64,
+        Mounts: [{ Type: 'volume', Target: '/workspace', Source: volume, ReadOnly: false }],
+      },
+    });
+    try {
+      await c.start();
+      await c.wait();
+    } finally {
+      await c.remove({ force: true, v: false }).catch(() => undefined);
     }
   }
 

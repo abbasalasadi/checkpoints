@@ -9,6 +9,7 @@ No deploy until the owner has tested locally (D20).
 - D37 Totals and charts only: no student code, no per-student list.
 - D38 The admin page uses the dashboard's design.
 - D40 (owner, 2026-11-10) Admin page adds "Online now": usernames active in the last 5 minutes, with the exercise last run; this is the one list of names (amends D37). Day chart has axes; most used exercises has See all.
+- D49 (owner, 2026-12-28) Rust build caches must not accumulate (33 GB on the VM): cargo target/ is deleted when an idle container is reaped, and a sweep every RUNNER_TARGET_SWEEP_HOURS (default 6; first 2 min after start) clears target/ in every rc-work volume without a container, one throwaway container at a time. Student code, Cargo files and volumes stay. Go/JS/Java already delete their run folder after each run.
 - D48 (owner, 2026-11-10) Server tab ranges Now (last hour, per minute) / Today (5 min) / 7 days (30 min) / 30 days (2 h). Samples are appended every minute to var/metrics/<UTC day>.jsonl (METRICS_DIR), files older than 31 days removed; not the database, no migration. GET /api/admin/server?range=.
 - D47 (owner, 2026-11-10) Server tab: charts two per row and taller; fourth chart Response delay (event-loop delay p99 per minute, in memory); Backups full width.
 - D46 (owner, 2026-11-10) Student summary popup redesigned (with inner margin): header with initial, close button; four totals (exercises passed, submits and pass rate, mock exams, best mark); one row per language with a progress bar; one row per mock exam with mark bar and result pill.

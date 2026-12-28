@@ -8,6 +8,7 @@
  *   RUNNER_GO_IMAGE            default go-checkpoints-runner:dev
  *   RUNNER_JS_IMAGE            default js-checkpoints-runner:dev
  *   RUNNER_IMAGE               rust image (config.runner.image)
+ *   RUNNER_TARGET_SWEEP_HOURS  hours between cargo target/ sweeps of idle rust volumes, default 6, 0 = off
  *   RUNNER_GO_CLOUDRUN_URL     Cloud Run service for go   (RUNNER_BACKEND=cloudrun)
  *   RUNNER_JS_CLOUDRUN_URL     Cloud Run service for js
  *   RUNNER_JAVA_IMAGE          default java-checkpoints-runner:dev
@@ -44,7 +45,7 @@ export const runnerSettings = {
   cpus: config.runner.cpus,
   tmpfsMb: int('RUNNER_TMPFS_MB', 64),
   runsDir: fromRoot(str('RUNNER_RUNS_DIR', 'var/runs')),
-  rust: { image: config.runner.image },
+  rust: { image: config.runner.image, targetSweepHours: int('RUNNER_TARGET_SWEEP_HOURS', 6) },
   go: { image: str('RUNNER_GO_IMAGE', 'go-checkpoints-runner:dev'), cloudRunUrl: str('RUNNER_GO_CLOUDRUN_URL', '') },
   js: { image: str('RUNNER_JS_IMAGE', 'js-checkpoints-runner:dev'), cloudRunUrl: str('RUNNER_JS_CLOUDRUN_URL', '') },
   java: {
