@@ -83,6 +83,13 @@ build_ssh_args() {
   if [ -n "${VM_SSH_KEY:-}" ]; then
     SSH_ARGS+=( -i "$VM_SSH_KEY" ); SCP_ARGS+=( -i "$VM_SSH_KEY" )
   fi
+  # Public port 22 is closed (2026-12-23): reach the VM through Google's IAP tunnel.
+  # VM_IAP_INSTANCE=appsyss-vm VM_IAP_PROJECT=appsyss VM_IAP_ZONE=us-central1-c (defaults); VM_IAP=0 for direct SSH.
+  if [ "${VM_IAP:-1}" != "0" ]; then
+    local proxy="gcloud compute start-iap-tunnel ${VM_IAP_INSTANCE:-appsyss-vm} 22 --listen-on-stdin --project ${VM_IAP_PROJECT:-appsyss} --zone ${VM_IAP_ZONE:-us-central1-c} --verbosity=error"
+    local o=( -o "HostKeyAlias=${VM_HOST:-136.114.230.206}" -o "ProxyCommand=$proxy" -o ConnectTimeout=60 )
+    SSH_ARGS+=( "${o[@]}" ); SCP_ARGS+=( "${o[@]}" )
+  fi
 }
 
 resolve_ssh_target() {
