@@ -4,13 +4,20 @@ Read this first, whatever tool you are. A tool that wants its own instruction fi
 
 ## Read, in order
 1. `/home/abbas/Documents/project_manager/INDEX.md` — then load only the files it names for this project's profile, at levels up to the current version.
-2. `docs/versions.md` — all requirements, by version.
-3. `docs/release.md` — the current version: the only scope.
-4. `docs/status.md` — what is done, running, blocked; current claims.
-5. `docs/handoff.md` — the exact next action.
+2. `docs/handoff.md` — the exact next action.
+3. `docs/status.md` — what is done, running, blocked; current claims.
+4. `docs/release.md` — the current version: the only scope.
+5. `docs/code-map.md` — what lives where. Read it before searching the code.
+
+Only when planning a version: `docs/versions.md`. Search, never read whole: `docs/decisions.md`, `docs/00_requirements/`, `docs/01_design/`, `docs/audits/`, `docs/releases/`.
 
 ## Token economy
-When work resumes, follow `/home/abbas/Documents/project_manager/procedures/token-economy.md` (owner-approved, 2026-12-30).
+Follow `/home/abbas/Documents/project_manager/procedures/token-economy.md` (owner-approved, 2026-12-30). In this project:
+- Main chat: Opus 5.6, `low`. Sub-agents: Sonnet 5.6, `low` (`medium` for real implementation); one small task, exact files and lines in the brief, no forks.
+- Tests: `make test-brief` (30-line result; `PART=server|web`, `FILE=` to rerun one file). Search `var/test/*.log`, never print it.
+- Runs over 5 minutes (parity, runner images, full deploy): start detached, write a result file, end the turn.
+- Read line ranges, not whole files; `App.tsx`, `Admin.tsx`, `routes/index.ts` are over 1,000 lines.
+- Update `docs/code-map.md` when a version closes.
 
 ## Scope test
 Before every task: **"Is it in `docs/release.md`?"** If not, do not do it. A new idea goes as one line into `docs/versions.md` (right version) or `docs/later.md`; keep going.
@@ -29,4 +36,4 @@ Only this project's **main chat** talks to the manager; sub-agents never do. Use
 - Overwrite `docs/handoff.md` at the end of every session.
 
 ## Project specifics
-Checkpoint testers: Go, JavaScript, Rust. Browser-based exercises for reboot01 students. Deployed at go-checkpoints.appsyss.com, js-checkpoints.appsyss.com, rust-checkpoints.appsyss.com.
+Checkpoint tester: Go, JavaScript, Rust, Java. Browser-based exercises for reboot01 students. Deployed at checkpoint.appsyss.com (the old go-/js-/rust- addresses forward there).

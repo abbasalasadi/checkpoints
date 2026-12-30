@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help parity secrets-push secrets-pull setup run kill dev test build migrate-merge backup deploy-check deploy deploy-light nginx-setup runner-images images maintenance-on maintenance-off legacy-maintenance-on legacy-redirect
+.PHONY: help parity secrets-push secrets-pull setup run kill dev test build migrate-merge backup deploy-check deploy deploy-light nginx-setup runner-images images maintenance-on maintenance-off legacy-maintenance-on legacy-redirect test-brief
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -32,6 +32,9 @@ kill: ## LOCAL: stop whatever holds the API and Vite ports
 
 dev: ## LOCAL: API and Vite in the foreground with reload
 	@API_PORT=$(API_PORT) npm run dev --workspace server & API_PORT=$(API_PORT) WEB_PORT=$(WEB_PORT) npm run dev --workspace web; wait
+
+test-brief: ## VM: type checks + tests, result in 30 lines (PART=server|web FILE=tests/..)
+	@PART="$(PART)" FILE="$(FILE)" bash scripts/test-brief.sh
 
 test: ## VM (via project_manager make send/run): server and web test suites
 	@npm test
