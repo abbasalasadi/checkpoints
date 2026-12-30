@@ -9,6 +9,9 @@ Read this first, whatever tool you are. A tool that wants its own instruction fi
 4. `docs/status.md` — what is done, running, blocked; current claims.
 5. `docs/handoff.md` — the exact next action.
 
+## Token economy
+When work resumes, follow `/home/abbas/Documents/project_manager/procedures/token-economy.md` (owner-approved, 2026-12-30).
+
 ## Scope test
 Before every task: **"Is it in `docs/release.md`?"** If not, do not do it. A new idea goes as one line into `docs/versions.md` (right version) or `docs/later.md`; keep going.
 
