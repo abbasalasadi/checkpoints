@@ -13,7 +13,7 @@ step() { # name, pattern of useful lines, command...
   local name="$1" pattern="$2" log="$out/$1.log"; shift 2
   if NO_COLOR=1 "$@" > "$log" 2>&1; then echo "PASS $name" >> "$res"
   else rc=1; echo "FAIL $name (log: $log)" >> "$res"; grep -E "$pattern" "$log" | head -8 | cut -c1-200 >> "$res"; fi
-  grep -E '^ℹ (tests|pass|fail) |^ +Tests ' "$log" | tr -s ' \n' ' ' | cut -c1-200 | sed 's/$/\n/' >> "$res"
+  grep -E '^(ℹ|#) (pass|fail) |^ +Tests ' "$log" | tr -s ' \n' ' ' | cut -c1-200 | sed 's/$/\n/' >> "$res"
 }
 server_tests() { cd server && if [ -n "$FILE" ]; then node --import tsx --test "$FILE"; else npm test --silent; fi; }
 web_tests() { cd web && npx vitest run --environment jsdom ${FILE:+"$FILE"}; }

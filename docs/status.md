@@ -11,6 +11,7 @@ Keep this file under 60 lines: when a version closes, move its lines to `docs/re
 ## Done (current version)
 - V5 Admin view (D36-D48) deployed 2026-11-10, tagged v5.0.
 - D49 Rust build-cache cleanup deployed 2026-12-28: 33 GB freed, runs every 6 h.
+- 2026-12-30 Token-economy standard applied: code map, `make test-brief`, short status, AGENTS.md rules. Docs and tooling only, no deploy.
 
 ## Running
 - (none)
